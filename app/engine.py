@@ -70,6 +70,7 @@ DEFAULTS = {
     "wave_height": 64,
     "wave_sens": 0.85,
     "wave_smooth": 0.55,
+    "aspect": "16:9",           # 16:9 | 9:16 (Shorts)
     "resolution": "1440p",
     "fps": 30,
     "quality": 18,
@@ -86,6 +87,12 @@ LAYOUT = dict(
     track_th=4, played_th=6, timer_gap=64,
     wave_y=1158,
 )
+
+# 9:16 (Shorts): the same composition, scaled up and centred in a 1440x2560 frame.
+# Content spans x 714..1842 and y 413..1192 of the 16:9 layout.
+PORTRAIT_K = 1.08
+PORTRAIT_OX = 720 - 1278 * PORTRAIT_K
+PORTRAIT_OY = 960 - 802 * PORTRAIT_K
 
 
 # ----------------------------------------------------------------- helpers
@@ -411,18 +418,31 @@ def synthetic_levels(nframes, nbars, seed=7):
 class Scene:
     """Static layers + everything needed to produce the dynamic patches."""
 
-    def __init__(self, cfg, H, fps, duration):
+    def __init__(self, cfg, short, fps, duration):
+        """short: the short side of the frame (1080, 1440...)."""
         cfg = merged(cfg)
         self.cfg = cfg
-        self.H = H
-        self.W = W = int(round(H * 16 / 9 / 2)) * 2
+        long_ = int(round(short * 16 / 9 / 2)) * 2
+        self.portrait = cfg.get("aspect") == "9:16"
+        if self.portrait:
+            self.W, self.H = W, H = short, long_
+            u = short / 1440.0                      # 1 unit of the 1440x2560 frame
+            s = self.s = u * PORTRAIT_K             # element size scale
+            self.ox, self.oy = PORTRAIT_OX * u, PORTRAIT_OY * u
+        else:
+            self.W, self.H = W, H = long_, short
+            s = self.s = short / 1440.0
+            self.ox = self.oy = 0.0
+        ox, oy = self.ox, self.oy
         self.fps = fps
         self.duration = max(0.04, duration)
         self.nframes_total = max(1, int(math.ceil(self.duration * fps - 1e-6)))
-        s = self.s = H / 1440.0
         L = LAYOUT
 
-        cover_src = square(load_image(cfg["cover"]))
+        try:
+            cover_src = square(load_image(cfg["cover"]))
+        except Exception:   # missing or broken cover: neutral placeholder instead of a crash
+            cover_src = Image.new("RGB", (1000, 1000), (70, 70, 78))
         self.cover_src = cover_src
 
         # ---------------- background
@@ -442,9 +462,9 @@ class Scene:
         full = bg
         sh = float(cfg["shadow"])
         if sh > 0:
-            gx0 = (L["cover_x"] - 90) * s
-            gx1 = (L["disc_cx"] + L["disc_r"] + 170) * s
-            gy = (L["cover_y"] + L["cover_size"] + 6) * s
+            gx0 = ox + (L["cover_x"] - 90) * s
+            gx1 = ox + (L["disc_cx"] + L["disc_r"] + 170) * s
+            gy = oy + (L["cover_y"] + L["cover_size"] + 6) * s
             pad = int(60 * s) + 4
             w = int(gx1 - gx0) + 2 * pad
             h = int(24 * s) + 2 * pad
@@ -454,10 +474,10 @@ class Scene:
             blend_into(full, int(gx0) - pad, int(gy - h / 2), np.zeros(3, np.float32), to_f(m) * sh)
 
         # ---------------- vinyl
-        self.cx = cx = even_floor(L["disc_cx"] * s + 1)
-        self.cy = cy = even_floor(L["disc_cy"] * s + 1)
+        self.cx = cx = even_floor(ox + L["disc_cx"] * s + 1)
+        self.cy = cy = even_floor(oy + L["disc_cy"] * s + 1)
         dr = L["disc_r"] * s
-        cov_right = int(round(L["cover_x"] * s)) + int(round(L["cover_size"] * s))
+        cov_right = int(round(ox + L["cover_x"] * s)) + int(round(L["cover_size"] * s))
         # the visible part of the record (the rest hides under the opaque sleeve) is redrawn every frame
         dx0 = even_floor(max(cx - dr - 2, cov_right - 4))
         dy0 = even_floor(cy - dr - 2)
@@ -671,7 +691,7 @@ class Scene:
     def _cover_layer(self, cover_src):
         cfg, s, L = self.cfg, self.s, LAYOUT
         cs = int(round(L["cover_size"] * s))
-        cx0, cy0 = int(round(L["cover_x"] * s)), int(round(L["cover_y"] * s))
+        cx0, cy0 = int(round(self.ox + L["cover_x"] * s)), int(round(self.oy + L["cover_y"] * s))
         m = int(50 * s) + 4
         w = cs + 2 * m
         rgb = np.zeros((w, w, 3), np.float32)
@@ -772,8 +792,8 @@ class Scene:
     # ---- UI strip
     def _ui_prep(self):
         cfg, s, L = self.cfg, self.s, LAYOUT
-        x0, x1 = L["ui_x0"] * s, L["ui_x1"] * s
-        bar_y = L["bar_y"] * s
+        x0, x1 = self.ox + L["ui_x0"] * s, self.ox + L["ui_x1"] * s
+        bar_y = self.oy + L["bar_y"] * s
         self.hours = self.duration >= 3600
 
         # timer metrics
@@ -805,7 +825,7 @@ class Scene:
         pitch = (x1 - x0) / (nb - 1 + 0.68)
         dot = 0.68 * pitch
         hmax = max(dot + 2, float(cfg["wave_height"]) * s)
-        wy = L["wave_y"] * s
+        wy = self.oy + L["wave_y"] * s
         self.wave_dot, self.wave_hmax, self.wave_y = dot, hmax, wy
         cxs = x0 + dot / 2 + np.arange(nb) * pitch
         sw = int(math.floor(pitch))

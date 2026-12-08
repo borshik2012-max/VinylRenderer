@@ -131,6 +131,7 @@
     background: #000; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 40px #0008; flex: none;
   }
   .preview img { width: 100%; height: 100%; display: block; }
+  body.portrait .preview { aspect-ratio: 9/16; width: auto; height: calc(100vh - 330px); min-height: 360px; max-width: none; }
   .preview .busy {
     position: absolute; right: 12px; top: 12px; background: #000a; color: #fff; font-size: 12px; padding: 4px 10px;
     border-radius: 20px; opacity: 0; transition: opacity .15s;
@@ -213,7 +214,7 @@
     <summary>Фон</summary>
     <div class="sec">
       <div class="seg" data-seg="bg_mode">
-        <button data-v="gradient">Градиент</button><button data-v="image">Картинка 16:9</button><button data-v="cover">Из обложки</button>
+        <button data-v="gradient">Градиент</button><button data-v="image">Своя картинка</button><button data-v="cover">Из обложки</button>
       </div>
       <div class="mode-gradient sec" style="padding:0">
         <div class="seg" data-seg="bg_style"><button data-v="linear">Сверху вниз</button><button data-v="radial">Свечение сверху</button></div>
@@ -224,7 +225,7 @@
       <div class="mode-image sec" style="padding:0">
         <div class="file" data-pick="image" data-key="bg_image">
           <div class="ico" id="bgIco"></div>
-          <div class="meta"><div class="name" id="bgName">Выбрать картинку…</div><div class="sub">Лучше 16:9, будет обрезана по размеру кадра</div></div>
+          <div class="meta"><div class="name" id="bgName">Выбрать картинку…</div><div class="sub">16:9 для YouTube, 9:16 для Shorts; лишнее обрежется</div></div>
         </div>
       </div>
       <div class="mode-img-common sec" style="padding:0">
@@ -290,8 +291,11 @@
   <details open>
     <summary>Экспорт</summary>
     <div class="sec">
+      <div class="lbl">Формат</div>
+      <div class="seg" data-seg="aspect"><button data-v="16:9">16:9 (YouTube)</button><button data-v="9:16">9:16 (Shorts)</button></div>
       <div class="lbl">Разрешение</div>
       <div class="seg" data-seg="resolution"><button data-v="1080p">1080p</button><button data-v="1440p">1440p (2K)</button><button data-v="4k">4K</button></div>
+      <div class="note" id="aspectNote"></div>
       <div class="lbl">Кадров в секунду</div>
       <div class="seg" data-seg="fps"><button data-v="24">24</button><button data-v="25">25</button><button data-v="30">30</button><button data-v="60">60</button></div>
       <div class="lbl">Качество</div>
@@ -409,6 +413,12 @@ function render() {
     const k = seg.dataset.seg;
     $$("button", seg).forEach(b => b.classList.toggle("on", String(S[k]) === b.dataset.v));
   });
+  const portrait = S.aspect === "9:16";
+  document.body.classList.toggle("portrait", portrait);
+  const short = { "1080p": 1080, "1440p": 1440, "4k": 2160 }[S.resolution] || 1440;
+  const long = Math.round(short * 16 / 9);
+  $("#aspectNote").textContent = (portrait ? `Кадр ${short}×${long}. В YouTube Shorts попадают видео до 3 минут, длиннее — будет обычное вертикальное видео. Картинку для фона лучше брать вертикальную.`
+    : `Кадр ${long}×${short}.`);
   const m = S.bg_mode;
   $(".mode-gradient").hidden = m !== "gradient";
   $(".mode-image").hidden = m !== "image";

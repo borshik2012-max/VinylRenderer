@@ -145,6 +145,8 @@ def pick_file(kind, current=""):
 def default_output(cfg):
     base = os.path.splitext(os.path.basename(E.resolve(cfg.get("audio", ""))))[0] or "video"
     base = "".join(c for c in base if c not in '<>:"/\\|?*').strip() or "video"
+    if E.merged(cfg).get("aspect") == "9:16":
+        base += " (Shorts)"
     os.makedirs(E.OUTPUT_DIR, exist_ok=True)
     p = os.path.join(E.OUTPUT_DIR, base + ".mp4")
     n = 2
