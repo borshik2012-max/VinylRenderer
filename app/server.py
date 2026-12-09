@@ -557,6 +557,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(500, {"error": str(ex)})
 
 
+class QuietServer(http.server.ThreadingHTTPServer):
+    """The browser drops connections all the time (seeking in the player, closing a
+    tab): that is normal and must not print a scary traceback in the window."""
+
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
+
+
 def free_port(start=8765):
     for p in range(start, start + 50):
         with socket.socket() as s:
@@ -590,7 +600,7 @@ def main():
     if "--port" in sys.argv:
         port = int(sys.argv[sys.argv.index("--port") + 1])
     port = port or free_port()
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv = QuietServer(("127.0.0.1", port), Handler)
     srv.daemon_threads = True
     url = "http://127.0.0.1:%d/" % port
     print("Vinyl Visualizer запущен: %s" % url)
