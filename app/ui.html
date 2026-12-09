@@ -167,6 +167,52 @@
     aside { width: 100%; border-right: none; overflow: visible; }
     body { overflow: auto; }
   }
+  .tabs { display: flex; gap: 4px; margin-left: 18px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
+  .tabs button { border: none; background: none; padding: 6px 14px; border-radius: 7px; color: var(--muted); font-weight: 600; }
+  .tabs button.on { background: #2b3242; color: var(--text); }
+  main[hidden] { display: none !important; }
+  .snipstage { gap: 14px; }
+  .karaoke { min-height: 150px; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0 .35em;
+    text-align: center; font-size: 34px; font-weight: 700; line-height: 1.25; padding: 20px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 12px; color: #5c6375; }
+  .karaoke span.on { color: #fff; }
+  .karaoke .ph { font-size: 15px; font-weight: 400; color: var(--muted); }
+  #snipAudio { width: 100%; }
+  .lyrics { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px; overflow-y: auto; flex: 1; min-height: 200px; }
+  .lrow { display: flex; gap: 12px; align-items: baseline; padding: 7px 10px; border-radius: 8px; }
+  .lrow:hover { background: var(--panel-2); }
+  .lrow.cur { background: #1e2a3d; }
+  .lrow .lt { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; width: 56px; flex: none; padding: 2px 4px; border-radius: 5px; }
+  .lrow .lt::before { content: "▶ "; font-size: 9px; opacity: .5; }
+  .lrow .lt:hover { background: #2b3242; color: var(--text); }
+  .lrow .w { cursor: text; }
+  .lrow input.wedit { display: inline-block; padding: 1px 4px; font-size: 16px; margin: 0 2px; }
+  .lrow .lw { flex: 1; font-size: 16px; line-height: 1.5; color: #c9cedb; }
+  .lrow .lw input { font-size: 16px; padding: 4px 8px; }
+  .lrow .w { border-radius: 4px; padding: 0 1px; }
+  .lrow .w:hover { background: #2b3242; }
+  .lrow .w.low { text-decoration: underline wavy var(--warn); text-underline-offset: 4px; }
+  .lrow .w.on { color: #fff; }
+  .lrow .la { opacity: 0; display: flex; gap: 4px; }
+  .lrow.backing .lw { font-style: italic; color: #9aa3b8; }
+  .lrow .tag { font-style: normal; font-size: 10px; text-transform: uppercase; letter-spacing: .5px; color: #b9a3ff;
+    border: 1px solid #5b4a99; border-radius: 4px; padding: 0 5px; margin-right: 8px; vertical-align: 2px; }
+  .lrow:hover .la { opacity: 1; }
+  .lrow .la button { padding: 2px 8px; font-size: 12px; }
+  .snipstage { flex-direction: row; align-items: stretch; overflow: hidden; }
+  .svleft { flex: 0 0 auto; width: min(56%, calc((100vh - 285px) * var(--ar, 0.5625))); min-width: 250px; display: flex; flex-direction: column; gap: 10px; }
+  .svprev { position: relative; width: 100%; aspect-ratio: var(--ar, 0.5625); background: #000; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 40px #0008; flex: none; }
+  .svprev canvas { width: 100%; height: 100%; display: block; }
+  #svTL { width: 100%; height: 58px; border-radius: 8px; display: block; flex: none; }
+  .svbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .svbar .note { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .svright { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .svright .lyrics { min-height: 0; }
+  #snipNow { display: none; }
+  .bgs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .bgs button { padding: 7px 2px; font-size: 12px; }
+  .bgs button.on { background: #2b3242; border-color: var(--accent); }
+  .seg.wrap { flex-wrap: wrap; }
 </style>
 </head>
 <body>
@@ -175,10 +221,11 @@
     <svg viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="14" fill="#1b1f27" stroke="#3d9bff" stroke-width="2"/><circle cx="16" cy="16" r="5" fill="#3d9bff"/><circle cx="16" cy="16" r="1.5" fill="#0e1014"/><path d="M16 5a11 11 0 0 1 11 11" stroke="#ffffff40" stroke-width="1.5"/></svg>
     Vinyl Visualizer
   </div>
+  <nav class="tabs"><button data-tab="vinyl" class="on">Пластинка</button><button data-tab="snip">Сниппет</button></nav>
   <div class="badge"><span class="dot" id="encDot"></span><span id="encText">Проверяю видеокарту…</span></div>
 </header>
 
-<main>
+<main id="tabVinyl">
 <aside id="side">
   <details open>
     <summary>Музыка и обложка</summary>
@@ -337,6 +384,154 @@
       <div class="line"><span id="progStage"></span><span id="progStats"></span>
         <span class="sp"><button id="btnCancel" class="danger">Остановить</button><button id="btnReveal" hidden>Открыть папку</button><button id="btnPlay" hidden>Смотреть</button></span></div>
     </div>
+  </div>
+</section>
+</main>
+
+<main id="tabSnip" hidden>
+<aside>
+  <details open>
+    <summary>Песня и обложка</summary>
+    <div class="sec">
+      <div class="file" id="snipPick">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+        <div class="meta"><div class="name" id="snipName">Выбрать песню…</div><div class="sub" id="snipSub">Текст распознается автоматически</div></div>
+      </div>
+      <div class="prog" id="snipProg">
+        <div class="bar"><div id="snipBar"></div></div>
+        <div class="line"><span id="snipStage"></span><span class="sp"><button id="snipCancel" class="danger">Остановить</button></span></div>
+      </div>
+      <button id="snipRecog" hidden>Распознать текст</button>
+      <div class="note" id="snipInfo"></div>
+      <div class="file" id="svCoverPick">
+        <div class="ico" id="svCoverIco"></div>
+        <div class="meta"><div class="name" id="svCoverName">Обложка</div><div class="sub">Квадратная картинка. Цвета подберутся под неё</div></div>
+      </div>
+      <input type="text" data-sk="title" placeholder="Название песни">
+      <input type="text" data-sk="artist" placeholder="Исполнитель">
+      <label class="check"><input type="checkbox" data-sk="title_show"> Показывать название и исполнителя</label>
+    </div>
+  </details>
+
+  <details open>
+    <summary>Кусок песни</summary>
+    <div class="sec">
+      <div class="note">Синяя область на дорожке под картинкой — кусок, который попадёт в видео. Её можно двигать и тянуть за края.</div>
+      <div class="lbl">Длина, сек</div>
+      <div class="seg" id="svLen"><button data-v="15">15</button><button data-v="20">20</button><button data-v="30">30</button><button data-v="45">45</button><button data-v="60">60</button></div>
+      <div class="row"><button id="svFromHere" class="grow">Начать с текущего места</button><button id="svToLine" class="grow" title="Сдвинуть начало к началу ближайшей строки">К началу строки</button></div>
+      <label class="check"><input type="checkbox" data-sk="fade"> Плавное начало и конец</label>
+      <div class="note" id="svAnNote"></div>
+    </div>
+  </details>
+
+  <details open>
+    <summary>Формат</summary>
+    <div class="sec">
+      <div class="seg" data-sseg="aspect"><button data-v="9:16">9:16 Reels, Shorts</button><button data-v="1:1">1:1</button><button data-v="16:9">16:9</button></div>
+    </div>
+  </details>
+
+  <details open>
+    <summary>Фон</summary>
+    <div class="sec">
+      <div class="bgs" data-sseg="bg">
+        <button data-v="nebula">Туманность</button><button data-v="aurora">Сияние</button><button data-v="liquid">Жидкость</button><button data-v="grid">Ретро-сетка</button>
+        <button data-v="gradient">Градиент</button><button data-v="cover">Из обложки</button><button data-v="image">Картинка</button>
+      </div>
+      <div id="svBgColors" class="sec" style="padding:0">
+        <div class="row"><label>Цвет 1</label><input type="color" data-sk="c1"><span class="hex"></span></div>
+        <div class="row"><label>Цвет 2</label><input type="color" data-sk="c2"><span class="hex"></span></div>
+      </div>
+      <div id="svBgImage" class="sec" style="padding:0">
+        <div class="file" id="svBgPick">
+          <div class="ico" id="svBgIco"></div>
+          <div class="meta"><div class="name" id="svBgName">Выбрать картинку…</div><div class="sub">Лишнее обрежется по формату</div></div>
+        </div>
+      </div>
+      <div id="svBgBlur" class="row"><label>Размытие</label><input class="grow" type="range" data-sk="bg_blur" min="0" max="90" step="1"><span class="val"></span></div>
+      <button id="svPaletteBtn">Подобрать цвета по обложке</button>
+      <div class="row"><label>Затемнение</label><input class="grow" type="range" data-sk="bg_dark" min="0" max="0.8" step="0.05"><span class="val"></span></div>
+      <div class="row"><label>Движение</label><input class="grow" type="range" data-sk="bg_motion" min="0" max="2.5" step="0.05"><span class="val"></span></div>
+      <label class="check"><input type="checkbox" data-sk="particles"> Летающие огоньки</label>
+    </div>
+  </details>
+
+  <details open>
+    <summary>Обложка и спектр</summary>
+    <div class="sec">
+      <div class="seg" data-sseg="cover_shape"><button data-v="rounded">Скруглённая</button><button data-v="square">Квадрат</button><button data-v="circle">Круг</button></div>
+      <div id="svSpinRow"><label class="check"><input type="checkbox" data-sk="cover_spin"> Крутить как пластинку</label></div>
+      <div class="row"><label>Размер</label><input class="grow" type="range" data-sk="cover_size" min="0.5" max="1.3" step="0.02"><span class="val"></span></div>
+      <div class="row"><label>Пульс под бас</label><input class="grow" type="range" data-sk="cover_pulse" min="0" max="1.5" step="0.05"><span class="val"></span></div>
+      <div class="lbl">Спектр</div>
+      <div class="seg" data-sseg="spectrum"><button data-v="bars">Полоски</button><button data-v="ring">Кольцо</button><button data-v="none">Нет</button></div>
+      <div class="row"><label>Цвет акцента</label><input type="color" data-sk="accent"><span class="hex"></span></div>
+      <div class="note">Акцент — цвет спектра и слова, которое поётся прямо сейчас.</div>
+    </div>
+  </details>
+
+  <details open>
+    <summary>Текст песни в кадре</summary>
+    <div class="sec">
+      <div class="seg" data-sseg="lyr_style"><button data-v="karaoke">Караоке</button><button data-v="pop">Слова появляются</button></div>
+      <div class="row"><label>Раньше / позже</label><input class="grow" type="range" data-sk="sync_shift" min="-0.3" max="0.4" step="0.01"><span class="val" style="width:64px"></span></div>
+      <div class="note">Если слова загораются раньше, чем поются, — сдвиньте вправо. Если опаздывают — влево.</div>
+      <div class="row"><label>Размер</label><input class="grow" type="range" data-sk="lyr_size" min="0.5" max="1.6" step="0.02"><span class="val"></span></div>
+      <div class="row"><label>Выше / ниже</label><input class="grow" type="range" data-sk="lyr_y" min="-0.5" max="0.5" step="0.01"><span class="val"></span></div>
+      <div class="row"><label>Цвет слов</label><input type="color" data-sk="lyr_color"><span class="hex"></span></div>
+      <div class="row"><label>Цвет спетых</label><input type="color" data-sk="lyr_sung"><span class="hex"></span></div>
+      <label class="check"><input type="checkbox" data-sk="lyr_upper"> ЗАГЛАВНЫМИ БУКВАМИ</label>
+      <label class="check"><input type="checkbox" data-sk="lyr_next"> Показывать следующую строку</label>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div class="row"><input type="text" class="grow" id="svFontFilter" placeholder="Поиск шрифта…"><button id="svFontFile" title="Выбрать файл шрифта">Файл…</button></div>
+        <select class="fontlist" size="6" id="svFont"></select>
+      </div>
+    </div>
+  </details>
+
+  <details>
+    <summary>Правка текста</summary>
+    <div class="sec">
+      <div class="note">Нажмите на <b>время</b> слева от строки, чтобы послушать её. Нажмите на <b>слово</b>, чтобы исправить его, и нажмите Enter. Можно вписать несколько слов вместо одного или стереть слово целиком. Кнопка ✎ правит всю строку сразу.</div>
+      <div class="note">Слова, в которых программа не уверена, подчёркнуты оранжевым.</div>
+      <label class="check"><input type="checkbox" id="snipFollow" checked> Прокручивать текст за песней</label>
+      <button id="snipAdd">+ Добавить строку в текущий момент</button>
+      <div class="note">Если программа пропустила строку (например, подпевку): поставьте плеер на её начало и нажмите кнопку выше.</div>
+      <button id="snipReset">Вернуть распознанный текст</button>
+      <button id="snipRedo">Распознать заново</button>
+    </div>
+  </details>
+
+  <details open>
+    <summary>Сохранить видео</summary>
+    <div class="sec">
+      <div class="lbl">Качество</div>
+      <div class="seg" data-sseg="res"><button data-v="720">720p</button><button data-v="1080">1080p</button><button data-v="1440">2K</button><button data-v="2160">4K</button></div>
+      <div class="lbl">Кадров в секунду</div>
+      <div class="seg" data-sseg="fps"><button data-v="30">30</button><button data-v="60">60</button></div>
+      <div class="note" id="svExpNote"></div>
+      <div class="note" id="svOut"></div>
+      <div class="row"><button class="primary grow" id="svExpBtn">Сохранить видео</button><button id="svOutBtn">Куда…</button></div>
+      <div class="prog" id="svExpProg">
+        <div class="bar"><div id="svExpBar"></div></div>
+        <div class="line"><span id="svExpStage"></span></div>
+        <div class="row"><button id="svExpCancel" class="danger" hidden>Остановить</button><span id="svExpDone" hidden><button id="svExpPlay">Смотреть</button> <button id="svExpReveal">Открыть папку</button></span></div>
+      </div>
+      <div class="note">Пока видео сохраняется, не закрывайте эту вкладку браузера.</div>
+    </div>
+  </details>
+</aside>
+<section class="stage snipstage">
+  <div class="svleft">
+    <div class="svprev"><canvas id="svCanvas" width="540" height="960"></canvas></div>
+    <canvas id="svTL"></canvas>
+    <div class="svbar"><button id="svPlayFrag" class="primary">▶ Кусок</button><span class="note" id="svFragInfo"></span></div>
+    <audio id="snipAudio" controls preload="auto"></audio>
+  </div>
+  <div class="svright">
+    <div class="karaoke" id="snipNow"></div>
+    <div class="lyrics" id="snipLyrics"></div>
   </div>
 </section>
 </main>
@@ -693,7 +888,7 @@ function renderAudio() {
   render(); renderPresets(); renderJob(); renderAudio();
   doPreview();
   poll();
-  api("/api/fonts").then(f => { FONTS = f; sel_sig_reset(); renderFonts(); });
+  api("/api/fonts").then(f => { FONTS = f; sel_sig_reset(); renderFonts(); if (window.svRenderFonts) svRenderFonts(); });
   const encPoll = async () => {
     const s = await api("/api/state");
     ENC = s.encoders || {};
@@ -708,6 +903,253 @@ function renderAudio() {
   encPoll();
 })();
 function sel_sig_reset() { $$(".fontlist").forEach(s => s.dataset.sig = ""); }
+</script>
+<script src="/app/snip.js"></script>
+<script>
+// ================= Snippet tab =================
+const SNIP = { settings: {}, lyrics: null, duration: 0, job: {}, cur: [-1, -1] };
+
+function showTab(name) {
+  $("#tabVinyl").hidden = name !== "vinyl";
+  $("#tabSnip").hidden = name !== "snip";
+  $$(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  try { localStorage.setItem("tab", name); } catch (e) {}
+  if (name !== "snip") $("#snipAudio").pause();
+}
+$$(".tabs button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+
+const fmtT = s => { s = Math.max(0, s || 0); const m = Math.floor(s / 60); return m + ":" + (s % 60).toFixed(1).padStart(4, "0"); };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function snipSaveSettings() { api("/api/snip/settings", { settings: SNIP.settings }).catch(() => {}); }
+
+async function snipLoadTrack(path, autoRecognize) {
+  SNIP.settings.audio = path;
+  snipSaveSettings();
+  $("#snipName").textContent = baseName(path);
+  $("#snipAudio").src = fileUrl(path);
+  const r = await api("/api/snip/lyrics", { audio: path });
+  SNIP.duration = r.duration || 0;
+  SNIP.lyrics = r.lyrics;
+  snipRenderLyrics();
+  if (!SNIP.lyrics && autoRecognize) snipRecognize();
+  snipRenderState();
+  svOnTrack();
+}
+
+async function snipRecognize() {
+  if (!SNIP.settings.audio) return;
+  try { await api("/api/snip/recognize", { audio: SNIP.settings.audio }); snipPoll(); }
+  catch (e) { $("#snipInfo").textContent = e.message; }
+}
+
+const SNIP_STAGES = { starting: "Запуск…", separate: "Отделяю голос от музыки", model: "Загружаю модель распознавания (первый раз до 1–2 мин)",
+  transcribe: "Распознаю слова", gaps: "Переслушиваю пропуски и повторы", align: "Уточняю время каждого слова", done: "Готово", error: "Ошибка", cancelled: "Остановлено" };
+function snipRenderState() {
+  const j = SNIP.job, running = ["starting", "separate", "model", "transcribe", "gaps", "align"].includes(j.stage) && j.audio === SNIP.settings.audio;
+  $("#snipProg").classList.toggle("on", running || (j.stage === "error" && j.audio === SNIP.settings.audio));
+  $("#snipCancel").hidden = !running;
+  const order = { starting: 0, separate: 0, model: 1, transcribe: 2, align: 3, gaps: 4 };
+  const total = running ? ((order[j.stage] || 0) + (j.progress || 0)) / 5 : 0;
+  $("#snipBar").style.width = (running ? total * 100 : 0).toFixed(1) + "%";
+  $("#snipStage").innerHTML = `<b>${SNIP_STAGES[j.stage] || ""}</b> ${running && j.stage !== "model" ? Math.round((j.progress || 0) * 100) + "%" : ""}` +
+    (j.stage === "error" ? " " + esc(j.error || "") : "");
+  $("#snipRecog").hidden = running || !SNIP.settings.audio || !!SNIP.lyrics;
+  const L = SNIP.lyrics;
+  if (L) {
+    const words = L.lines.reduce((n, l) => n + l.words.length, 0);
+    $("#snipSub").textContent = `${fmtDur(SNIP.duration)} · ${L.lines.length} строк, ${words} слов`;
+    $("#snipInfo").textContent = L.seconds ? `Распознано за ${Math.round(L.seconds)} сек, язык: ${L.language || "?"}.` : "";
+  } else if (SNIP.settings.audio) {
+    $("#snipSub").textContent = running ? "Распознаю текст…" : (SNIP.duration ? fmtDur(SNIP.duration) : "");
+  }
+}
+
+let snipPollT = null;
+async function snipPoll() {
+  clearTimeout(snipPollT);
+  try {
+    const r = await api("/api/snip/state");
+    const was = SNIP.job.stage;
+    SNIP.job = r.job;
+    if (was && was !== "done" && r.job.stage === "done" && r.job.audio === SNIP.settings.audio) {
+      const l = await api("/api/snip/lyrics", { audio: SNIP.settings.audio });
+      SNIP.lyrics = l.lyrics; snipRenderLyrics(); svAutoFrag(); svRedraw();
+    }
+    snipRenderState();
+    if (["starting", "separate", "model", "transcribe", "gaps", "align"].includes(r.job.stage)) snipPollT = setTimeout(snipPoll, 600);
+  } catch (e) { snipPollT = setTimeout(snipPoll, 2000); }
+}
+
+// ---------- lyrics editor
+function snipRenderLyrics() {
+  const box = $("#snipLyrics"), L = SNIP.lyrics;
+  SNIP.cur = [-1, -1];
+  if (!L) { box.innerHTML = ""; $("#snipNow").innerHTML = `<span class="ph">${SNIP.settings.audio ? "Текст ещё не распознан" : "Выберите песню слева"}</span>`; return; }
+  box.innerHTML = L.lines.map((ln, i) => `<div class="lrow" data-i="${i}">
+      <span class="lt" title="Перейти">${fmtT(ln.words[0].s)}</span>
+      <span class="lw">${ln.words.map((w, k) => `<span class="w${w.p !== undefined && w.p < 0.5 ? " low" : ""}" data-k="${k}">${esc(w.w)}</span>`).join(" ")}</span>
+      <span class="la"><button class="ed" title="Исправить строку">✎</button><button class="del" title="Удалить строку">✕</button></span>
+    </div>`).join("");
+  $("#snipNow").innerHTML = `<span class="ph">Нажмите ▶ — слова будут подсвечиваться по мере пения</span>`;
+}
+function snipSaveLyrics() { svRedraw(); api("/api/snip/save", { audio: SNIP.settings.audio, lyrics: SNIP.lyrics }).catch(e => alert(e.message)); }
+
+// new text for a line: keep timings if the word count is the same, otherwise spread them by word length
+function retimeLine(line, text) {
+  const toks = text.trim().split(/\s+/).filter(Boolean);
+  if (!toks.length) return null;
+  const ws = line.words;
+  if (toks.length === ws.length) return { ...line, words: ws.map((w, k) => ({ ...w, w: toks[k], p: toks[k] === w.w ? w.p : 1 })) };
+  const t0 = ws[0].s, t1 = ws[ws.length - 1].e;
+  const weights = toks.map(t => t.length + 1), sum = weights.reduce((a, b) => a + b, 0);
+  let t = t0;
+  return { ...line, words: toks.map((tok, k) => { const d = (t1 - t0) * weights[k] / sum; const w = { w: tok, s: +t.toFixed(3), e: +(t + d * 0.92).toFixed(3), p: 1 }; t += d; return w; }) };
+}
+function editLine(row) {
+  const i = +row.dataset.i, line = SNIP.lyrics.lines[i];
+  if (row.querySelector("input")) return;
+  const lw = row.querySelector(".lw");
+  lw.innerHTML = `<input type="text" value="${esc(line.words.map(w => w.w).join(" "))}">`;
+  const inp = lw.querySelector("input");
+  inp.focus(); inp.select();
+  const done = save => {
+    if (save) {
+      const nl = retimeLine(line, inp.value);
+      if (nl) { SNIP.lyrics.lines[i] = nl; snipSaveLyrics(); }
+    }
+    snipRenderLyrics();
+  };
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); });
+  inp.addEventListener("blur", () => done(true));
+}
+// one word: Enter saves; several words share its time; empty text deletes it
+function editWord(row, wEl) {
+  const i = +row.dataset.i, k = +wEl.dataset.k, line = SNIP.lyrics.lines[i], w = line.words[k];
+  const inp = document.createElement("input");
+  inp.type = "text"; inp.value = w.w; inp.className = "wedit";
+  inp.style.width = Math.max(4, w.w.length + 2) + "ch";
+  wEl.replaceWith(inp);
+  inp.focus(); inp.select();
+  let closed = false;
+  const done = save => {
+    if (closed) return; closed = true;
+    if (save && inp.value.trim() !== w.w) {
+      const toks = inp.value.trim().split(/\s+/).filter(Boolean);
+      const d = (w.e - w.s) / Math.max(1, toks.length);
+      const repl = toks.map((t, n) => ({ w: t, s: +(w.s + d * n).toFixed(3), e: +(w.s + d * (n + 1)).toFixed(3), p: 1 }));
+      line.words.splice(k, 1, ...repl);
+      if (!line.words.length) SNIP.lyrics.lines.splice(i, 1);
+      snipSaveLyrics();
+    }
+    snipRenderLyrics();
+  };
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); });
+  inp.addEventListener("blur", () => done(true));
+}
+$("#snipLyrics").addEventListener("click", e => {
+  const row = e.target.closest(".lrow"); if (!row) return;
+  const line = SNIP.lyrics.lines[+row.dataset.i];
+  if (e.target.classList.contains("ed")) return editLine(row);
+  if (e.target.classList.contains("del")) {
+    if (confirm("Удалить строку «" + line.words.map(w => w.w).join(" ") + "»?")) { SNIP.lyrics.lines.splice(+row.dataset.i, 1); snipSaveLyrics(); snipRenderLyrics(); }
+    return;
+  }
+  if (e.target.tagName === "INPUT") return;
+  const wEl = e.target.closest(".w");
+  if (wEl) return editWord(row, wEl);
+  if (e.target.classList.contains("lt")) {
+    const a = $("#snipAudio");
+    a.currentTime = Math.max(0, line.words[0].s - 0.2);
+    a.play().catch(() => {});
+  }
+});
+
+// ---------- playback highlight
+function snipFind(t) {
+  const L = SNIP.lyrics; if (!L) return [-1, -1];
+  let li = -1;
+  for (let i = 0; i < L.lines.length; i++) {
+    const ws = L.lines[i].words;
+    const next = i + 1 < L.lines.length ? L.lines[i + 1].words[0].s : Infinity;
+    if (t >= ws[0].s && t < Math.min(ws[ws.length - 1].e + 0.6, next)) { li = i; break; }
+    if (ws[0].s > t) break;
+  }
+  if (li < 0) return [-1, -1];
+  const ws = L.lines[li].words;
+  let wi = -1;
+  for (let k = 0; k < ws.length; k++) if (t >= ws[k].s) wi = k;
+  return [li, wi];
+}
+function snipTick() {
+  const a = $("#snipAudio");
+  if (!$("#tabSnip").hidden && SNIP.lyrics) {
+    const [li, wi] = snipFind(a.currentTime - svS("sync_shift"));
+    if (li !== SNIP.cur[0] || wi !== SNIP.cur[1]) {
+      const prev = $("#snipLyrics .lrow.cur");
+      if (li !== SNIP.cur[0] && prev) prev.classList.remove("cur");
+      $$("#snipLyrics .w.on").forEach(x => x.classList.remove("on"));
+      if (li >= 0) {
+        const row = $(`#snipLyrics .lrow[data-i="${li}"]`);
+        if (row) {
+          row.classList.add("cur");
+          $$(".w", row).forEach(x => x.classList.toggle("on", +x.dataset.k <= wi));
+          if (li !== SNIP.cur[0] && $("#snipFollow").checked && !a.paused) row.scrollIntoView({ block: "center", behavior: "smooth" });
+        }
+        const ws = SNIP.lyrics.lines[li].words;
+        $("#snipNow").innerHTML = ws.map((w, k) => `<span class="${k <= wi ? "on" : ""}">${esc(w.w)}</span>`).join(" ");
+      } else if (SNIP.cur[0] >= 0) {
+        $("#snipNow").innerHTML = "";
+      }
+      SNIP.cur = [li, wi];
+    }
+  }
+  requestAnimationFrame(snipTick);
+}
+requestAnimationFrame(snipTick);
+
+$("#snipPick").addEventListener("click", async () => {
+  const r = await api("/api/pick", { kind: "audio", current: SNIP.settings.audio || "" });
+  if (r.path) snipLoadTrack(r.path, true);
+});
+$("#snipRecog").addEventListener("click", snipRecognize);
+$("#snipCancel").addEventListener("click", () => api("/api/snip/cancel", {}));
+$("#snipAdd").addEventListener("click", () => {
+  if (!SNIP.lyrics) return;
+  const a = $("#snipAudio"), t = a.currentTime;
+  a.pause();
+  const L = SNIP.lyrics.lines;
+  let at = L.findIndex(l => l.words[0].s > t);
+  if (at < 0) at = L.length;
+  const next = at < L.length ? L[at].words[0].s : t + 2;
+  const e = Math.max(t + 0.4, Math.min(t + 2, next - 0.05));
+  L.splice(at, 0, { words: [{ w: "…", s: +t.toFixed(3), e: +e.toFixed(3), p: 1 }], added: true });
+  snipSaveLyrics(); snipRenderLyrics();
+  const row = $(`#snipLyrics .lrow[data-i="${at}"]`);
+  if (row) { row.scrollIntoView({ block: "center" }); editLine(row); }
+});
+$("#snipRedo").addEventListener("click", async () => {
+  if (!SNIP.settings.audio || !confirm("Распознать текст заново? Ваши правки этого трека пропадут.")) return;
+  try {
+    await api("/api/snip/rerecognize", { audio: SNIP.settings.audio });
+    SNIP.lyrics = null; snipRenderLyrics(); snipPoll();
+  } catch (e) { $("#snipInfo").textContent = e.message; }
+});
+$("#snipReset").addEventListener("click", async () => {
+  if (!SNIP.settings.audio || !confirm("Вернуть текст, как его распознала программа? Ваши правки пропадут.")) return;
+  const r = await api("/api/snip/reset", { audio: SNIP.settings.audio });
+  SNIP.lyrics = r.lyrics; snipRenderLyrics(); snipRenderState();
+});
+
+(async () => {
+  try { showTab(localStorage.getItem("tab") || "vinyl"); } catch (e) { showTab("vinyl"); }
+  const st = await api("/api/snip/state");
+  SNIP.settings = st.settings || {}; SNIP.job = st.job || {};
+  svInit();
+  if (SNIP.settings.audio) await snipLoadTrack(SNIP.settings.audio, true);
+  snipRenderState();
+  snipPoll();
+})();
 </script>
 </body>
 </html>

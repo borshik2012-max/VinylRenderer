@@ -17,10 +17,12 @@ import webbrowser
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import engine as E  # noqa: E402
+import snippet as SN  # noqa: E402
 
 UI_FILE = os.path.join(E.APP_DIR, "ui.html")
 SETTINGS_FILE = os.path.join(E.ROOT, "settings.json")
 PRESETS_FILE = os.path.join(E.ROOT, "my_presets.json")
+SNIP_SETTINGS_FILE = os.path.join(E.ROOT, "snippet_settings.json")
 TOKEN = secrets.token_hex(16)
 
 state_lock = threading.Lock()
@@ -28,6 +30,9 @@ job = {"id": 0, "stage": "idle", "progress": 0.0, "info": {}, "error": None, "ki
 job_cancel = threading.Event()
 audio_job = {"key": None, "stage": "idle", "progress": 0.0, "duration": None, "error": None}
 encoders = {}
+snip_job = {"id": 0, "stage": "idle", "progress": 0.0, "audio": None, "error": None}
+snip_cancel = threading.Event()
+snip_export = {"proc": None, "log": None, "output": None, "frames": 0, "lock": threading.Lock()}
 
 
 # ------------------------------------------------------------------ helpers
@@ -225,6 +230,146 @@ def start_render(cfg, test, t_frac):
     threading.Thread(target=run, daemon=True).start()
 
 
+def start_recognition(audio):
+    with state_lock:
+        if snip_job["stage"] in ("starting", "separate", "model", "transcribe", "gaps", "align"):
+            raise RuntimeError("Распознавание уже идёт")
+        snip_cancel.clear()
+        snip_job.update(id=snip_job["id"] + 1, stage="starting", progress=0.0, audio=audio, error=None)
+        jid = snip_job["id"]
+
+    def pr(stage, f):
+        with state_lock:
+            if snip_job["id"] == jid:
+                snip_job.update(stage=stage, progress=f)
+
+    def run():
+        try:
+            SN.recognize(audio, pr, snip_cancel)
+            with state_lock:
+                if snip_job["id"] == jid:
+                    snip_job.update(stage="done", progress=1.0)
+        except Exception as ex:
+            traceback.print_exc()
+            with state_lock:
+                if snip_job["id"] == jid:
+                    snip_job.update(stage="cancelled" if snip_cancel.is_set() else "error", error=str(ex))
+    threading.Thread(target=run, daemon=True).start()
+
+
+# ------------------------------------------------------------------ snippet export
+# The browser draws every frame (the same code as the preview) and sends them here as
+# JPEGs; ffmpeg turns them into an MP4 with the chosen piece of the song.
+
+def snip_default_output(audio, aspect):
+    base = os.path.splitext(os.path.basename(E.resolve(audio)))[0] or "snippet"
+    base = "".join(c for c in base if c not in '<>:"/\\|?*').strip() or "snippet"
+    base += " (сниппет %s)" % aspect.replace(":", "x")
+    os.makedirs(E.OUTPUT_DIR, exist_ok=True)
+    p = os.path.join(E.OUTPUT_DIR, base + ".mp4")
+    n = 2
+    while os.path.exists(p):
+        p = os.path.join(E.OUTPUT_DIR, "%s (%d).mp4" % (base, n))
+        n += 1
+    return p
+
+
+def snip_export_stop(kill=True):
+    ex = snip_export
+    proc = ex["proc"]
+    if proc is not None:
+        try:
+            if kill:
+                proc.kill()
+            proc.wait(timeout=10)
+        except Exception:
+            pass
+    if ex["log"] is not None:
+        try:
+            ex["log"].close()
+        except Exception:
+            pass
+    ex.update(proc=None, log=None)
+
+
+def snip_export_start(d):
+    audio = E.resolve(d.get("audio", ""))
+    if not os.path.isfile(audio):
+        raise RuntimeError("Не найден аудиофайл")
+    fps = int(d.get("fps", 30))
+    w, h = int(d["w"]) // 2 * 2, int(d["h"]) // 2 * 2
+    start, length = max(0.0, float(d.get("start", 0))), float(d["length"])
+    fade = float(d.get("fade", 0))
+    out = E.resolve(d["output"]) if d.get("output") else snip_default_output(audio, d.get("aspect", "9:16"))
+    enc = E.pick_encoder("h264")
+    if enc.endswith("_nvenc"):
+        vargs = ["-c:v", enc, "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-cq", "20", "-b:v", "0",
+                 "-maxrate", "40M", "-bufsize", "80M", "-profile:v", "high", "-g", str(fps * 2)]
+    elif enc == "libx264":
+        vargs = ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-g", str(fps * 2)]
+    else:
+        vargs = E.encoder_args(enc, 18, fps, False)
+    af = []
+    if fade > 0:
+        af = ["-af", "afade=t=in:st=0:d=%.3f,afade=t=out:st=%.3f:d=%.3f" % (fade, max(0, length - fade), fade)]
+    cmd = [E.find_ffmpeg(), "-y", "-hide_banner", "-loglevel", "error",
+           "-f", "image2pipe", "-framerate", str(fps), "-c:v", "mjpeg", "-i", "-",
+           "-ss", "%.3f" % start, "-t", "%.3f" % length, "-i", audio,
+           "-map", "0:v", "-map", "1:a",
+           "-vf", "scale=%d:%d:out_color_matrix=bt709:out_range=tv,format=yuv420p" % (w, h),
+           "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+           "-r", str(fps)] + vargs + af + ["-c:a", "aac", "-b:a", "256k", "-ar", "48000",
+           "-t", "%.3f" % length, "-movflags", "+faststart", out]
+    with snip_export["lock"]:
+        snip_export_stop()
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        log = open(os.path.join(E.CACHE_DIR, "snippet_ffmpeg.log"), "w+b")
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log,
+                                creationflags=E.NO_WINDOW)
+        snip_export.update(proc=proc, log=log, output=out, frames=0)
+    return {"output": out.replace("\\", "/"), "encoder": enc}
+
+
+def _snip_log_tail():
+    try:
+        with open(os.path.join(E.CACHE_DIR, "snippet_ffmpeg.log"), "rb") as fh:
+            return fh.read()[-1500:].decode("utf8", "replace").strip()
+    except Exception:
+        return ""
+
+
+def snip_export_frames(data, count):
+    with snip_export["lock"]:
+        proc = snip_export["proc"]
+        if proc is None:
+            raise RuntimeError("Экспорт не запущен")
+        if proc.poll() is not None:
+            raise RuntimeError("ffmpeg остановился:\n" + _snip_log_tail())
+        try:
+            proc.stdin.write(data)
+        except OSError:
+            raise RuntimeError("ffmpeg остановился:\n" + _snip_log_tail())
+        snip_export["frames"] += count
+    return {"frames": snip_export["frames"]}
+
+
+def snip_export_finish():
+    with snip_export["lock"]:
+        proc = snip_export["proc"]
+        if proc is None:
+            raise RuntimeError("Экспорт не запущен")
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+        rc = proc.wait(timeout=600)
+        out, frames = snip_export["output"], snip_export["frames"]
+        snip_export_stop(kill=False)
+    if rc != 0 or not os.path.isfile(out):
+        raise RuntimeError("ffmpeg завершился с ошибкой:\n" + _snip_log_tail())
+    return {"output": out.replace("\\", "/"), "frames": frames, "size": os.path.getsize(out)}
+
+
 # ------------------------------------------------------------------ http
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -263,6 +408,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with open(UI_FILE, encoding="utf8") as fh:
                 html = fh.read().replace("__TOKEN__", TOKEN)
             return self._send(200, html, "text/html; charset=utf-8")
+        if url.path == "/app/snip.js":
+            with open(os.path.join(E.APP_DIR, "snip.js"), encoding="utf8") as fh:
+                return self._send(200, fh.read(), "text/javascript; charset=utf-8")
         if not self._authorized(q):
             return self._send(403, {"error": "forbidden"})
         if url.path == "/api/state":
@@ -273,6 +421,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if url.path == "/api/status":
             with state_lock:
                 return self._send(200, {"job": dict(job), "audio": dict(audio_job, key=None)})
+        if url.path == "/api/snip/state":
+            with state_lock:
+                return self._send(200, {"settings": load_json(SNIP_SETTINGS_FILE, {}), "job": dict(snip_job)})
         if url.path == "/api/fonts":
             return self._send(200, list_fonts())
         if url.path == "/file":
@@ -326,11 +477,46 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self._authorized():
             return self._send(403, {"error": "forbidden"})
         try:
+            if url.path == "/api/snip/export/frames":      # raw JPEGs, one after another
+                n = int(self.headers.get("Content-Length") or 0)
+                raw = self.rfile.read(n)
+                return self._send(200, snip_export_frames(raw, int(self.headers.get("X-Frames") or 1)))
             data = self._body()
+            if url.path == "/api/snip/export/start":
+                return self._send(200, snip_export_start(data))
+            if url.path == "/api/snip/export/finish":
+                return self._send(200, snip_export_finish())
+            if url.path == "/api/snip/export/cancel":
+                with snip_export["lock"]:
+                    snip_export_stop()
+                return self._send(200, {"ok": True})
             if url.path == "/api/settings":
                 save_json(SETTINGS_FILE, data.get("settings", {}))
                 start_audio_analysis(data.get("settings", {}))
                 return self._send(200, {"ok": True})
+            if url.path == "/api/snip/settings":
+                save_json(SNIP_SETTINGS_FILE, data.get("settings", {}))
+                return self._send(200, {"ok": True})
+            if url.path == "/api/snip/recognize":
+                start_recognition(data.get("audio", ""))
+                return self._send(200, {"ok": True})
+            if url.path == "/api/snip/rerecognize":
+                SN.forget_lyrics(data.get("audio", ""))
+                start_recognition(data.get("audio", ""))
+                return self._send(200, {"ok": True})
+            if url.path == "/api/snip/cancel":
+                snip_cancel.set()
+                return self._send(200, {"ok": True})
+            if url.path == "/api/snip/lyrics":
+                a = data.get("audio", "")
+                ok = bool(a) and os.path.isfile(E.resolve(a))
+                return self._send(200, {"lyrics": SN.load_lyrics(a) if ok else None,
+                                        "duration": E.probe_audio(a)["duration"] if ok else None})
+            if url.path == "/api/snip/save":
+                SN.save_lyrics(data.get("audio", ""), data.get("lyrics"))
+                return self._send(200, {"ok": True})
+            if url.path == "/api/snip/reset":
+                return self._send(200, {"lyrics": SN.reset_lyrics(data.get("audio", ""))})
             if url.path == "/api/presets":
                 save_json(PRESETS_FILE, data.get("presets", []))
                 return self._send(200, {"ok": True})

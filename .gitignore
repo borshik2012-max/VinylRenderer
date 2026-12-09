@@ -11,3 +11,7 @@ __pycache__/
 
 # optional local ffmpeg binaries
 ffmpeg/
+
+# your test tracks for the snippet mode (never committed)
+snippet_test/
+snippet_settings.json
